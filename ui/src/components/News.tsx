@@ -2,6 +2,8 @@ import { JSX, useCallback, useEffect, useState } from "react";
 import { Post } from "../types/Post";
 import { NewsEntry } from "./NewsEntry";
 
+const safeFilename = /^[A-Za-z0-9_-]+\.html$/;
+
 export const News = () => {
 
     const [content, setContent] = useState<JSX.Element[] | string>("Loading...");
@@ -10,11 +12,18 @@ export const News = () => {
         const content = [];
         let idx = 0;
         for (const data of jsonData) {
+            if (!safeFilename.test(data.file)) {
+                console.warn(`skipping news entry with invalid file name: ${data.file}`);
+                continue;
+            }
             const entryFile = `html/news/${data.file}`;
             try {
                 const response = await fetch(entryFile);
+                if (!response.ok) {
+                    console.error(`failed to fetch ${entryFile}: ${response.status}`);
+                    continue;
+                }
                 const html = await response.text();
-                console.log(`Content of ${entryFile}:\n`, html);
                 const postedDate = new Date(data.posted_on * 1000);
                 content.push(<NewsEntry id={idx} htmlString={html} title={data.title} posted_on={postedDate} />)
                 idx++;
