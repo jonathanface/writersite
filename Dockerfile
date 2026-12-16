@@ -15,7 +15,7 @@ ENV NODE_ENV=production
 RUN npm run build -- --mode=${VITE_MODE}
 
 # -------- Backend build --------
-FROM golang:1.24-alpine AS backend-builder
+FROM golang:1.26-alpine AS backend-builder
 
 WORKDIR /src
 

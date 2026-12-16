@@ -3,15 +3,16 @@ package api
 import (
 	"context"
 	"jonathanface/models"
+	"log"
 	"net/http"
 	"os"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
-	"github.com/aws/aws-sdk-go/aws"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
@@ -23,7 +24,6 @@ type ddbAPI interface {
 var newDynamoClientFn = newDynamoClient
 
 func newDynamoClient() (ddbAPI, error) {
-	// Load .env for non-prod/staging
 	currentMode := models.AppMode(strings.ToLower(os.Getenv("MODE")))
 	if currentMode != models.ModeProduction && currentMode != models.ModeStaging {
 		_ = godotenv.Load()
@@ -43,12 +43,17 @@ func newDynamoClient() (ddbAPI, error) {
 	return dynamodb.NewFromConfig(awsCfg), nil
 }
 
+func internalError(c *gin.Context, where string, err error) {
+	log.Printf("%s: %v", where, err)
+	c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": "internal error"})
+}
+
 func GetNews(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	ddb, err := newDynamoClientFn()
 	if err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		internalError(c, "news: client init", err)
 		return
 	}
 
@@ -63,16 +68,16 @@ func GetNews(c *gin.Context) {
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":id": &types.AttributeValueMemberS{Value: "news"},
 		},
-		ScanIndexForward: aws.Bool(false), // newest first if you have a sort key
+		ScanIndexForward: aws.Bool(false),
 	})
 	if err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		internalError(c, "news: query", err)
 		return
 	}
 
 	var newsEntries []models.News
 	if err := attributevalue.UnmarshalListOfMaps(out.Items, &newsEntries); err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		internalError(c, "news: unmarshal", err)
 		return
 	}
 
@@ -84,7 +89,7 @@ func GetBooks(c *gin.Context) {
 
 	ddb, err := newDynamoClientFn()
 	if err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		internalError(c, "books: client init", err)
 		return
 	}
 
@@ -102,13 +107,13 @@ func GetBooks(c *gin.Context) {
 		ScanIndexForward: aws.Bool(false),
 	})
 	if err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		internalError(c, "books: query", err)
 		return
 	}
 
 	var bookEntries []models.Book
 	if err := attributevalue.UnmarshalListOfMaps(out.Items, &bookEntries); err != nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"ok": false, "error": err.Error()})
+		internalError(c, "books: unmarshal", err)
 		return
 	}
 
